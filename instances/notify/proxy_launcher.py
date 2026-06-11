@@ -6,37 +6,47 @@ import os, sys
 CWD = os.path.dirname(os.path.abspath(__file__))
 INSTANCE = os.path.basename(CWD)
 WORKSPACE = f"E:/sirenguanj666/data/workspace/{INSTANCE}"
-PROXY = "http://127.0.0.1:7896"
+
+# ═════ 代理配置 (如果cc-switch未运行,请注释掉下面的代理设置) ═════
+# PROXY = "http://127.0.0.1:7896"
+USE_PROXY = False  # 设置为 True 启用代理, False 禁用代理
+
+if USE_PROXY:
+    PROXY = "http://127.0.0.1:7896"
+    for k in ("HTTP_PROXY","HTTPS_PROXY","http_proxy","https_proxy","ALL_PROXY","all_proxy"):
+        os.environ[k] = PROXY
+else:
+    # 清除所有代理环境变量
+    for k in ("HTTP_PROXY","HTTPS_PROXY","http_proxy","https_proxy","ALL_PROXY","all_proxy"):
+        os.environ.pop(k, None)
 
 # ═════ 先加 sys.path ═════
 sys.path.insert(0, os.path.join(CWD, "CowAgent"))
 
-# ═════ 1. 代理 ═══════════════════════════════════════
-for k in ("HTTP_PROXY","HTTPS_PROXY","http_proxy","https_proxy","ALL_PROXY","all_proxy"):
-    os.environ[k] = PROXY
+# ═════ 1. 代理补丁 (仅在启用代理时应用) ═══════════════════════════════════════
+if USE_PROXY:
+    import requests
 
-import requests
+    _session_request = requests.Session.request
+    def _patched_session_request(self, method, url, *args, **kwargs):
+        if "proxies" not in kwargs:
+            kwargs["proxies"] = {"http": PROXY, "https": PROXY}
+        return _session_request(self, method, url, *args, **kwargs)
+    requests.Session.request = _patched_session_request
 
-_session_request = requests.Session.request
-def _patched_session_request(self, method, url, *args, **kwargs):
-    if "proxies" not in kwargs:
-        kwargs["proxies"] = {"http": PROXY, "https": PROXY}
-    return _session_request(self, method, url, *args, **kwargs)
-requests.Session.request = _patched_session_request
+    _get = requests.get
+    def _patched_get(url, *args, **kwargs):
+        if "proxies" not in kwargs:
+            kwargs["proxies"] = {"http": PROXY, "https": PROXY}
+        return _get(url, *args, **kwargs)
+    requests.get = _patched_get
 
-_get = requests.get
-def _patched_get(url, *args, **kwargs):
-    if "proxies" not in kwargs:
-        kwargs["proxies"] = {"http": PROXY, "https": PROXY}
-    return _get(url, *args, **kwargs)
-requests.get = _patched_get
-
-_post = requests.post
-def _patched_post(url, *args, **kwargs):
-    if "proxies" not in kwargs:
-        kwargs["proxies"] = {"http": PROXY, "https": PROXY}
-    return _post(url, *args, **kwargs)
-requests.post = _patched_post
+    _post = requests.post
+    def _patched_post(url, *args, **kwargs):
+        if "proxies" not in kwargs:
+            kwargs["proxies"] = {"http": PROXY, "https": PROXY}
+        return _post(url, *args, **kwargs)
+    requests.post = _patched_post
 
 # ═════ 2. 记忆隔离 ═══════════════════════════════════
 def _get_ws():
