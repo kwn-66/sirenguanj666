@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>私人家管666 — 管理控制台</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: #0d0d14;
+  color: #e0e0e0;
+  font-family: -apple-system, "Microsoft YaHei", sans-serif;
+  min-height: 100vh;
+  padding: 20px 10px;
+}
+.container { max-width:860px; margin:0 auto; }
+h1 { text-align:center; font-size:1.5rem; color:#fff; display:flex; align-items:center; justify-content:center; gap:10px; }
+.subtitle { text-align:center; color:#777; margin:6px 0 20px; font-size:.8rem; }
+
+/* 统计栏 */
+.stats-bar {
+  display:flex; justify-content:center; gap:14px; margin-bottom:20px; flex-wrap:wrap;
+}
+.stat-item {
+  background:#1a1a28; border-radius:10px; padding:10px 18px; text-align:center;
+  min-width:70px;
+}
+.stat-val { font-size:1.3rem; font-weight:700; }
+.stat-val.green { color:#4ade80; }
+.stat-val.red { color:#f87171; }
+.stat-label { font-size:.7rem; color:#888; margin-top:2px; }
+
+/* 卡片 */
+.cards { display:flex; flex-direction:column; gap:10px; }
+.card {
+  background:#161622; border-radius:12px; padding:14px 16px;
+  display:flex; align-items:center; gap:12px;
+  border-left:4px solid #2a2a3a;
+  transition: all .3s;
+}
+.card.online { border-left-color:#4ade80; background:#111c16; }
+.card.offline { border-left-color:#3a3a3a; }
+.card:hover { background:#1e1e2e; }
+
+.card-emoji { font-size:1.8rem; min-width:42px; text-align:center; }
+.card-body { flex:1; min-width:0; }
+.card-title { font-size:.95rem; font-weight:600; display:flex; align-items:center; gap:6px; }
+.card-id { color:#666; font-size:.7rem; }
+.card-detail { font-size:.73rem; color:#888; margin-top:4px; display:flex; gap:12px; flex-wrap:wrap; }
+.card-detail span { white-space:nowrap; }
+
+.card-badge {
+  font-size:.7rem; padding:3px 10px; border-radius:14px; font-weight:600;
+  white-space:nowrap;
+}
+.badge-on { background:#064e1e; color:#4ade80; }
+.badge-off { background:#333; color:#999; }
+
+.btn-area { display:flex; gap:6px; flex-shrink:0; }
+.btn {
+  border:none; border-radius:7px; padding:6px 13px; font-size:.78rem;
+  cursor:pointer; font-weight:600; transition:all .15s;
+  font-family: inherit; white-space:nowrap;
+}
+.btn-start { background:#166534; color:#4ade80; }
+.btn-start:hover { background:#1a7f3d; }
+.btn-stop { background:#801a1a; color:#fca5a5; }
+.btn-stop:hover { background:#9e2121; }
+.btn:disabled { opacity:0.3; cursor:not-allowed; pointer-events:none; }
+.btn-log { background:#2a2a3a; color:#aaa; }
+.btn-log:hover { background:#3a3a4a; color:#fff; }
+
+/* 浮动提示 */
+.toast {
+  position:fixed; top:16px; left:50%; transform:translateX(-50%);
+  background:#1a7f3d; color:#fff; padding:8px 20px; border-radius:8px;
+  font-size:.85rem; z-index:1000; transition:all .3s; opacity:0; pointer-events:none;
+}
+.toast.show { opacity:1; }
+.toast.err { background:#b91c1c; }
+
+/* 日志弹窗 */
+.modal {
+  display:none; position:fixed; inset:0; background:rgba(0,0,0,.75);
+  z-index:999; justify-content:center; align-items:center;
+}
+.modal.show { display:flex; }
+.modal-box {
+  background:#1a1a28; border-radius:14px; width:92%; max-width:700px; max-height:78vh;
+  display:flex; flex-direction:column;
+}
+.modal-head {
+  padding:12px 16px; border-bottom:1px solid #2a2a3a;
+  display:flex; justify-content:space-between; align-items:center;
+}
+.modal-head h3 { font-size:.95rem; }
+.modal-close { background:none; border:none; color:#888; font-size:1.3rem; cursor:pointer; line-height:1; }
+.modal-content {
+  flex:1; overflow:auto; padding:12px 16px;
+  font-family:"Cascadia Code","Fira Code","Consolas",monospace;
+  font-size:.72rem; line-height:1.6; white-space:pre-wrap; word-break:break-all;
+  color:#bbb; background:#0e0e18; border-radius:0 0 14px 14px; min-height:180px;
+}
+.modal-content .l-err { color:#f87171; }
+.modal-content .l-ok { color:#4ade80; }
+.modal-content .l-warn { color:#fbbf24; }
+
+.spin { text-align:center; color:#666; padding:30px; }
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+.loading { animation:pulse 2s infinite; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🏠 私人家管666</h1>
+  <p class="subtitle">管理控制台 · 端口 9895 · <span id="clock">--</span></p>
+
+  <div class="stats-bar">
+    <div class="stat-item"><div class="stat-val green" id="cntOn">-</div><div class="stat-label">运行中</div></div>
+    <div class="stat-item"><div class="stat-val red" id="cntOff">-</div><div class="stat-label">已停止</div></div>
+    <div class="stat-item"><div class="stat-val" style="color:#60a5fa" id="totalMem">-</div><div class="stat-label">总内存 MB</div></div>
+  </div>
+
+  <div class="cards" id="cards"></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="modal" id="logModal">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="logTitle">日志</h3>
+      <button class="modal-close" onclick="closeLog()">✕</button>
+    </div>
+    <div class="modal-content" id="logBody"></div>
+  </div>
+</div>
+
+<script>
+const ORDER = ["task","emotion","fitness","notify","supervisor"];
+const AGENTS = JSON.parse('{{ agents_json | safe }}');
+
+// 时钟
+setInterval(function(){ document.getElementById("clock").textContent = new Date().toLocaleTimeString("zh-CN"); }, 1000);
+
+// 初始化卡片
+function initCards() {
+  let h = "";
+  ORDER.forEach(function(id) {
+    var a = AGENTS[id];
+    h += '<div class="card offline" id="card-'+id+'">';
+    h += '<div class="card-emoji">'+a.emoji+'</div>';
+    h += '<div class="card-body"><div class="card-title">'+a.name+' <span class="card-id">'+id+'</span></div>';
+    h += '<div class="card-detail"><span>检测中...</span></div></div>';
+    h += '<span class="card-badge badge-off">等待</span>';
+    h += '<div class="btn-area">';
+    h += '<button class="btn btn-log" onclick="showLog(\''+id+'\')">日志</button>';
+    h += '<button class="btn btn-start" onclick="startOne(\''+id+'\')" disabled>启动</button>';
+    h += '<button class="btn btn-stop" onclick="stopOne(\''+id+'\')" disabled>停止</button>';
+    h += '</div></div>';
+  });
+  document.getElementById("cards").innerHTML = h;
+}
+
+function updateCard(id, s) {
+  var card = document.getElementById("card-"+id);
+  if (!card) return;
+  var online = s.running;
+  card.className = "card " + (online ? "online" : "offline");
+  var badge = card.querySelector(".card-badge");
+  if (online) {
+    badge.textContent = "运行 PID "+s.pid;
+    badge.className = "card-badge badge-on";
+  } else {
+    badge.textContent = "已停止";
+    badge.className = "card-badge badge-off";
+  }
+  var detail = card.querySelector(".card-detail");
+  var parts = [];
+  if (s.port) parts.push("端口: "+s.port);
+  if (online) {
+    parts.push("CPU: "+s.cpu+"%");
+    parts.push("内存: "+s.memory_mb+" MB");
+    parts.push("运行: "+s.uptime);
+  }
+  detail.innerHTML = parts.map(function(p){return "<span>"+p+"</span>";}).join("");
+  card.querySelector(".btn-start").disabled = online;
+  card.querySelector(".btn-stop").disabled = !online;
+}
+
+function fetchStatus() {
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", "/api/status");
+  xhr.onload = function() {
+    if (xhr.status !== 200) return;
+    var data = JSON.parse(xhr.responseText);
+    var on=0, off=0, mem=0;
+    ORDER.forEach(function(id) {
+      var s = data[id];
+      if (!s) return;
+      updateCard(id, s);
+      if (s.running) { on++; mem += s.memory_mb||0; }
+      else off++;
+    });
+    document.getElementById("cntOn").textContent = on;
+    document.getElementById("cntOff").textContent = off;
+    document.getElementById("totalMem").textContent = Math.round(mem);
+  };
+  xhr.send();
+}
+
+function startOne(id) {
+  if (!confirm("确定启动 " + AGENTS[id].name + "？")) return;
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", "/api/start/"+id);
+  xhr.onload = function() {
+    try { var d = JSON.parse(xhr.responseText); toast(d.msg, !d.ok); } catch(e){}
+    fetchStatus();
+  };
+  xhr.send();
+}
+function stopOne(id) {
+  if (!confirm("确定停止 " + AGENTS[id].name + "？")) return;
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", "/api/stop/"+id);
+  xhr.onload = function() {
+    try { var d = JSON.parse(xhr.responseText); toast(d.msg, !d.ok); } catch(e){}
+    fetchStatus();
+  };
+  xhr.send();
+}
+
+function showLog(id) {
+  document.getElementById("logModal").classList.add("show");
+  document.getElementById("logTitle").textContent = "日志 — "+AGENTS[id].name;
+  document.getElementById("logBody").innerHTML = '<div class="spin loading">加载中...</div>';
+  var xhr = new XMLHttpRequest();
+  xhr.open("GET", "/api/log/"+id+"?lines=80");
+  xhr.onload = function() {
+    try {
+      var d = JSON.parse(xhr.responseText);
+      var lines = d.lines || [];
+      var html = lines.map(function(l) {
+        l = l.replace(/</g,"&lt;").replace(/>/g,"&gt;");
+        if (/ERROR|error|失败|❌|Traceback/i.test(l)) return '<span class="l-err">'+l+'</span>';
+        if (/✅|Subscribe success|connected|成功/i.test(l)) return '<span class="l-ok">'+l+'</span>';
+        if (/WARNING|warn|重试|reconnect/i.test(l)) return '<span class="l-warn">'+l+'</span>';
+        return l;
+      }).join("\n");
+      document.getElementById("logBody").innerHTML = html || '<span style="color:#555">（无日志）</span>';
+    } catch(e) { document.getElementById("logBody").textContent = "解析失败"; }
+  };
+  xhr.onerror = function() { document.getElementById("logBody").textContent = "加载失败"; };
+  xhr.send();
+}
+function closeLog() {
+  document.getElementById("logModal").classList.remove("show");
+}
+document.getElementById("logModal").addEventListener("click", function(e){
+  if (e.target === document.getElementById("logModal")) closeLog();
+});
+
+var toastTimer;
+function toast(msg, isErr) {
+  var t = document.getElementById("toast");
+  t.textContent = msg;
+  t.className = "toast " + (isErr ? "err" : "") + " show";
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function(){ t.className = "toast"; }, 2500);
+}
+
+// 启动
+initCards();
+fetchStatus();
+setInterval(fetchStatus, 3000);
+</script>
+</body>
+</html>
